@@ -1,0 +1,11 @@
+{
+  "checked_at": "2026-12-26 00:16 KST",
+  "current_week": "2026-12-20",
+  "api_latest_week": "2026-12-20",
+  "refreshed": false,
+  "workflow": ".github/workflows/weekly-refresh.yml",
+  "schedule": "매주 월요일 06:00 KST (일요일 21:00 UTC)",
+  "source": "GenRank.com API v2 /runs → /categories · /questions · /questions/results · /citations · /graph",
+  "last_refresh_at": "2026-12-25 초기 수집",
+  "last_refresh_week": "2026-12-20"
+}

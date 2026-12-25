@@ -1,0 +1,49 @@
+name: weekly-refresh
+
+# GenRank.com 주간 측정은 일요일에 끝난다(측정주 = 그 일요일 날짜).
+# 그 직후인 월요일 06:00 KST(= 일요일 21:00 UTC)에 새 측정주를 확인하고,
+# 새 주가 있으면 데모 스냅샷을 GenRank.com API v2에서 다시 받아 커밋한다.
+# 커밋이 푸시되면 Vercel 자동 배포로 화면의 숫자와 '측정주'가 함께 바뀐다.
+on:
+  schedule:
+    - cron: "0 21 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check latest measurement week and refresh snapshot if newer
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: python3 tools/weekly_refresh.py
+
+      - name: Commit refreshed snapshot and status
+        run: |
+          git config user.name "genrank-xray-refresh"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/demo data/weekly
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "chore(data): weekly refresh — $(date -u +%Y-%m-%d)"
+            git push
+          fi

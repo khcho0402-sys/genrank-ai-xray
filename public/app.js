@@ -4,6 +4,7 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const EMBED = (typeof window !== 'undefined' && window.__XRAY__) ? window.__XRAY__ : null;
 
   const state = {
     mode: 'demo',
@@ -22,6 +23,7 @@
     checked: {},
   };
   try { state.checked = JSON.parse(localStorage.getItem('xray_checked_v1') || '{}'); } catch (e) { state.checked = {}; }
+  const sim = [];
 
   // ------------------------------------------------------------ utils
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +31,7 @@
   const n0 = (x) => (x === null || x === undefined || Number.isNaN(Number(x)) ? '-' : String(Math.round(Number(x))));
   const dt = (iso) => (iso ? String(iso).replace('T', ' ').slice(0, 16) : '');
   const actKey = (id) => `${state.query ? state.query.category_key : ''}|${state.query ? state.query.brand : ''}|${id}`;
+  const slugify = (s) => String(s || '').trim().toLowerCase().replace(/[^0-9a-z가-힣]+/g, '-').replace(/^-+|-+$/g, '') || 'brand';
 
   function toast(msg) {
     const t = $('#toast');
@@ -63,6 +66,8 @@
   async function init() {
     if (inited) return;
     inited = true;
+    // 카테고리·질문 페이지처럼 진단 폼이 없는 SSR 페이지에서는 상호작용 스크립트를 붙이지 않는다
+    if (!$('#diag-form') || !$('#report')) return;
     bindMode();
     $('#diag-form').addEventListener('submit', onSubmit);
     $('#cat-input').addEventListener('change', onCatChange);
@@ -76,6 +81,7 @@
       boot.categories.forEach((c) => { state.catByKey.set(c.key, c); state.catByName.set(c.name_ko, c); });
       boot.demo.forEach((d) => state.demoByKey.set(d.category_key, d));
       $('#cat-list').innerHTML = boot.categories.map((c) => `<option value="${esc(c.name_ko)}"></option>`).join('');
+      if (EMBED) { hydrateEmbed(boot); return; }
       renderPresets();
       applyMode('demo');
       const demo = boot.demo[0];
@@ -95,6 +101,27 @@
     } catch (e) {
       $('#data-strip').innerHTML = `<span style="color:var(--coral)">서버 정보를 읽지 못했습니다: ${esc(e.message || e.code || e)}</span>`;
     }
+  }
+
+  // 서버 렌더링(SSR) 페이지 위에 상호작용만 얹는다. 입력값·수치·리포트는 첫 HTML에 이미 들어 있다.
+  function hydrateEmbed(boot) {
+    state.diag = EMBED.diagnosis;
+    state.query = EMBED.query;
+    state.mode = (EMBED.query && EMBED.query.mode) || 'demo';
+    state.selected = EMBED.selected || null;
+    const liveOk = !!(boot && boot.live_available);
+    const lv = $('#mode-live');
+    if (lv) { lv.disabled = !liveOk; lv.title = liveOk ? '' : '서버에 GENRANK_API_KEY가 없습니다'; }
+    const cat = state.query ? state.catByKey.get(state.query.category_key) : null;
+    if (cat && state.mode === 'demo') loadBrands(cat.key);
+    $$('#report [data-check]').forEach((cb) => {
+      const on = !!state.checked[actKey(cb.dataset.check)];
+      cb.checked = on;
+      const card = cb.closest('.action');
+      if (card) card.classList.toggle('is-done', on);
+    });
+    updateActionProgress();
+    paintSelection();
   }
 
   function handleHash() {
@@ -216,17 +243,15 @@
     const brand = $('#brand-input').value.trim();
     if (!brand) { $('#brand-input').focus(); return; }
 
-    if (state.mode === 'demo' && state.boot && !state.demoByKey.has(cat.key)) {
-      renderDemoMissing(cat);
+    if (state.mode === 'demo' && state.boot) {
+      if (!state.demoByKey.has(cat.key)) { renderDemoMissing(cat); return; }
+      // 데모 캐시에 있는 카테고리는 서버 렌더링 진단서 주소(/b/카테고리/브랜드)로 이동한다
+      location.href = '/b/' + encodeURIComponent(cat.key) + '/' + encodeURIComponent(slugify(brand));
       return;
     }
     let brandId = null;
     if (state.presetBrandId && state.presetBrandName === brand) brandId = state.presetBrandId;
-    else if (state.mode === 'demo') {
-      const hit = state.brands.find((b) => b.name === brand);
-      if (hit) brandId = hit.id;
-    }
-    await doDiagnose({ mode: state.mode, category_key: cat.key, brand, brand_id: brandId });
+    await doDiagnose({ mode: 'live', category_key: cat.key, brand, brand_id: brandId });
   }
 
   async function doDiagnose(q) {
@@ -299,8 +324,7 @@
     const b = m.brand;
     const bench = m.benchmark;
 
-    // ---- head
-    const ring = Math.max(0, Math.min(100, Number(s.visibility_score) || 0));
+    // ---- head (SSR 페이지와 같은 원장(ledger) 구성)
     const rankTag = b.ranked
       ? `<span class="tag blue">카테고리 ${b.rank}위 / ${m.category.brands}개</span>`
       : `<span class="tag coral">${b.matched ? '인덱스에 있지만 순위권 밖' : '인덱스 미등재'}</span>`;
@@ -318,58 +342,41 @@
       <div class="rep-actions">${modeTag}<button type="button" class="btn-ghost" id="btn-print">인쇄 · PDF 저장</button></div>
     </div>
     <header class="card report-head">
-      <div>
-        <div class="rh-kicker">AI 사각지대 X-RAY 진단서</div>
-        <h2>${esc(m.category.name_ko)}<span class="sep">/</span>${esc(b.name)}</h2>
-        <div class="rh-meta">
-          <span>측정주 <b>${esc(week.week_start)}</b> (KST)</span>
-          <span>방법론 <b>v${esc(week.methodology_version)}</b></span>
-          <span>4주 창 <b>${esc(w4.from_week)} ~ ${esc(w4.to_week)}</b></span>
-          <span>비교 기준 <b>${esc(bench ? bench.name : '-')}</b>${bench ? ` (${bench.rank}위)` : ''}</span>
-        </div>
-        ${trend}
-        <div class="rh-tags">
-          ${rankTag}
-          ${delta ? `<span class="tag ${delta.startsWith('▲') ? 'teal' : 'gray'}">전주 ${b.previous_rank}위 ${delta}</span>` : ''}
-          <span class="tag gray">AI 엔진 ${m.allocation.surfaces.length}개 · 활성 질문 ${m.allocation.questions.length}개</span>
-          ${b.inclusion_rate_4w !== undefined && b.inclusion_rate_4w !== null ? `<span class="tag gray">4주 포함률 ${pc(b.inclusion_rate_4w)}</span>` : ''}
+      <div class="rh-top">
+        <div>
+          <div class="rh-kicker">AI 사각지대 X-RAY 진단서</div>
+          <h2>${esc(m.category.name_ko)}<span class="sep">/</span>${esc(b.name)}</h2>
+          <div class="rh-meta">
+            <span>측정주 <b>${esc(week.week_start)}</b> (KST)</span>
+            <span>방법론 <b>v${esc(week.methodology_version)}</b></span>
+            <span>4주 창 <b>${esc(w4.from_week)} ~ ${esc(w4.to_week)}</b></span>
+            <span>비교 기준 <b>${esc(bench ? bench.name : '-')}</b>${bench ? ` (${bench.rank}위)` : ''}</span>
+          </div>
+          ${trend}
+          <div class="rh-tags">
+            ${rankTag}
+            ${delta ? `<span class="tag ${delta.startsWith('▲') ? 'teal' : 'gray'}">전주 ${b.previous_rank}위 ${delta}</span>` : ''}
+            <span class="tag gray">AI 엔진 ${m.allocation.surfaces.length}개 · 활성 질문 ${m.allocation.questions.length}개</span>
+            ${b.inclusion_rate_4w !== undefined && b.inclusion_rate_4w !== null ? `<span class="tag gray">4주 포함률 ${pc(b.inclusion_rate_4w)}</span>` : ''}
+          </div>
         </div>
       </div>
-      <div class="rh-score">
-        <div class="score-ring" style="--v:${ring}"><div class="ring-inner"><b>${Number(s.visibility_score).toFixed(1)}</b><span>/100</span></div></div>
-        <div class="score-label">AI 가시성 점수<small>엔진 가중 노출률 · 4주</small></div>
+      <div class="ledger">
+        <div class="ledger-score">
+          <span class="ls-label">AI 가시성 점수</span>
+          <div class="ls-num"><b>${Number(s.visibility_score).toFixed(1)}</b><small>/100</small></div>
+          <span class="ls-sub">엔진 가중 노출률 · 4주 · ${s.cells_total}칸</span>
+        </div>
+        <dl class="ledger-facts">
+          <div><dt>카테고리 순위</dt><dd><b>${b.ranked ? b.rank + '위' : '미등재'}</b><span>${b.ranked ? '/ ' + m.category.brands + '개' : ''}</span><small>${b.ranked ? (b.previous_rank ? `전주 ${b.previous_rank}위` : '전주 비교 없음') : '4주 언급 0회'}</small></dd></div>
+          <div><dt>이름이 불린 칸</dt><dd><b>${s.presence_cells}</b><span>/ ${s.cells_total}칸</span><small>${pc(s.presence_cells / s.cells_total)} · 4주 언급 ${s.mentions}회</small></dd></div>
+          <div><dt>사각지대 질문</dt><dd><b>${s.blind_question_count}</b><span>/ ${m.allocation.questions.length}개</span><small>${s.blind_questions.length ? esc(s.blind_questions.slice(0, 2).map((q) => q.keyword).join(' · ')) + (s.blind_questions.length > 2 ? ' 외' : '') : '모든 질문에서 불림'}</small></dd></div>
+          <div><dt>한 번도 안 부르는 엔진</dt><dd><b>${s.blind_surface_count}</b><span>/ ${m.allocation.surfaces.length}개</span><small>${s.blind_surfaces.length ? esc(s.blind_surfaces.map((x) => `${x.name} (${Math.round(x.weight * 100)}%)`).join(' · ')) : '모든 엔진에서 언급'}</small></dd></div>
+        </dl>
       </div>
     </header>
 
-    <div class="kpis">
-      <div class="kpi">
-        <div class="k-label">카테고리 순위</div>
-        <div class="k-val num">${b.ranked ? b.rank + '위' : '미등재'}<small>${b.ranked ? '/ ' + m.category.brands : ''}</small></div>
-        <div class="k-sub">${b.ranked ? (b.previous_rank ? `전주 ${b.previous_rank}위` : '전주 비교 없음') : '4주 언급 0회'}</div>
-      </div>
-      <div class="kpi ${s.visibility_score < 12 ? 'is-bad' : (s.visibility_score >= 25 ? 'is-good' : '')}">
-        <div class="k-label">AI 가시성 점수</div>
-        <div class="k-val num">${Number(s.visibility_score).toFixed(1)}<small>/100</small></div>
-        <div class="k-sub">가중 노출률 · 단순 비율 ${Number(s.unweighted_rate).toFixed(1)}%</div>
-      </div>
-      <div class="kpi ${s.presence_cells === 0 ? 'is-bad' : ''}">
-        <div class="k-label">이름이 불린 칸</div>
-        <div class="k-val num">${s.presence_cells}<small>/ ${s.cells_total}칸</small></div>
-        <div class="k-sub">${pc(s.presence_cells / s.cells_total)} · 4주 언급 ${s.mentions}회</div>
-      </div>
-      <div class="kpi ${s.blind_question_count > 0 ? 'is-bad' : 'is-good'}">
-        <div class="k-label">사각지대 질문</div>
-        <div class="k-val num">${s.blind_question_count}<small>/ ${m.allocation.questions.length}개</small></div>
-        <div class="k-sub">${s.blind_questions.length ? esc(s.blind_questions.slice(0, 2).map((q) => q.keyword).join(' · ')) + (s.blind_questions.length > 2 ? ' 외' : '') : '모든 질문에서 불림'}</div>
-      </div>
-      <div class="kpi ${s.blind_surface_count > 0 ? 'is-bad' : 'is-good'}">
-        <div class="k-label">한 번도 안 부르는 엔진</div>
-        <div class="k-val num">${s.blind_surface_count}<small>/ ${m.allocation.surfaces.length}개</small></div>
-        <div class="k-sub">${s.blind_surfaces.length ? esc(s.blind_surfaces.map((x) => `${x.name} (${Math.round(x.weight * 100)}%)`).join(' · ')) : '모든 엔진에서 언급'}</div>
-      </div>
-    </div>
-
-    <div class="card verdict">
+    <div class="verdict">
       <div class="v-label">진단 한 줄</div>
       <p>${esc(s.verdict)}</p>
     </div>
@@ -505,7 +512,68 @@
     $$('#report .hm-q button').forEach((el) => el.classList.toggle('is-col-active', !!sel && el.dataset.q === sel.q));
     const box = $('#cell-detail');
     if (box) box.innerHTML = sel ? renderCellDetail(d, sel.q, sel.m) : '';
+    simRender();
   }
+
+  // ------------------------------------------------------------ 점령 시뮬레이터
+  function simHas(q, m) { return sim.some((x) => x.q === q && x.m === m); }
+  function simWeight(m) { const sf = (state.diag.heatmap.surfaces || []).find((s) => s.model_id === m); return sf ? Number(sf.weight) : 0; }
+  function simDen(d) { return d.heatmap.cells.reduce((a, c) => a + c.trials * simWeight(c.m), 0); }
+  function simGain(q, m) {
+    const d = state.diag;
+    if (!d) return 0;
+    const c = d.heatmap.cells.find((x) => x.q === q && x.m === m);
+    const den = simDen(d);
+    if (!c || !den) return 0;
+    return ((c.trials - c.mentions) * simWeight(m) / den) * 100;
+  }
+  function simExample(d) {
+    const base = Number(d.summary.visibility_score) || 0;
+    const sel = pickDefaultCell(d);
+    if (!sel) return '';
+    const q = d.heatmap.questions.find((x) => x.slug === sel.q);
+    const sf = d.heatmap.surfaces.find((s) => s.model_id === sel.m);
+    if (!q || !sf) return '';
+    const g = simGain(sel.q, sel.m);
+    return `예: 가중치가 가장 큰 사각지대 <b>${esc(sf.name)}(${Math.round(sf.weight * 100)}%) × ‘${esc(q.text)}’</b>을 4주 중 4번 모두 부르게 만들면 <b>${base.toFixed(1)} → ${Math.min(100, base + g).toFixed(1)} (+${g.toFixed(1)})</b>. 1번만 불려도 +${(g / Math.max(1, sel.trials)).toFixed(2)}점입니다.`;
+  }
+  function simRender() {
+    const d = state.diag;
+    if (!d || !d.heatmap) return;
+    const base = Number(d.summary.visibility_score) || 0;
+    const add = sim.reduce((a, t) => a + simGain(t.q, t.m), 0);
+    const $b = $('#sim-base'), $n = $('#sim-next'), $dl = $('#sim-delta'), $t = $('#sim-targets');
+    if ($b) $b.textContent = base.toFixed(1);
+    if ($n) $n.textContent = Math.min(100, base + add).toFixed(1);
+    if ($dl) $dl.textContent = add > 0 ? `+${add.toFixed(1)}점` : '';
+    if ($t) {
+      if (!sim.length) {
+        $t.innerHTML = `<p class="cd-empty">아직 고른 칸이 없습니다. ${simExample(d)}</p>`;
+      } else {
+        $t.innerHTML = sim.map((t) => {
+          const q = d.heatmap.questions.find((x) => x.slug === t.q);
+          const sf = d.heatmap.surfaces.find((x) => x.model_id === t.m);
+          return `<span class="sim-tag">${esc(q ? q.keyword : t.q)} × ${esc(sf ? sf.name : t.m)} <b>+${simGain(t.q, t.m).toFixed(1)}</b><button type="button" data-sim-rm="1" data-sim-q="${esc(t.q)}" data-sim-m="${esc(t.m)}" aria-label="이 칸 빼기">×</button></span>`;
+        }).join('');
+      }
+    }
+    $$('#cell-detail .sim-add').forEach((b) => {
+      const on = simHas(b.dataset.q, b.dataset.m);
+      b.textContent = on ? '점령 대상에서 빼기' : `점령 대상에 넣기 · 4/4 채우면 +${simGain(b.dataset.q, b.dataset.m).toFixed(1)}점`;
+    });
+  }
+  function simToggle(q, m) {
+    const i = sim.findIndex((x) => x.q === q && x.m === m);
+    if (i >= 0) sim.splice(i, 1); else sim.push({ q, m });
+    paintSelection();
+  }
+  function simRemove(q, m) {
+    const i = sim.findIndex((x) => x.q === q && x.m === m);
+    if (i >= 0) sim.splice(i, 1);
+    paintSelection();
+  }
+
+  function grLinks() { return (EMBED && EMBED.gr) || { cat: '', sources: 'https://www.genrank.com/ko-kr/sources', q: {}, e: {}, eName: {} }; }
 
   function renderCellDetail(d, qSlug, mId) {
     const q = d.heatmap.questions.find((x) => x.slug === qSlug);
@@ -513,10 +581,15 @@
     const c = d.heatmap.cells.find((x) => x.q === qSlug && x.m === mId);
     if (!q || !sf || !c) return '';
     const brand = d.meta.brand;
+    const gr = grLinks();
     const tops = c.top || [];
     const cites = Array.from(new Set(c.citations || []));
     const topHtml = tops.length
-      ? `<ol class="rank-list">${tops.map((t, i) => `<li><span class="rk">${t.rank ?? i + 1}</span><span class="rname ${brand.id && t.id === brand.id ? 'is-brand' : ''}">${esc(t.name)}${brand.id && t.id === brand.id ? ' (내 브랜드)' : ''}</span></li>`).join('')}</ol>`
+      ? `<ol class="rank-list">${tops.map((t, i) => {
+        const url = gr.e[t.id] || gr.eName[t.name];
+        const gl = url ? ` <a class="gr-mini" href="${esc(url)}" target="_blank" rel="noopener">GenRank ↗</a>` : '';
+        return `<li><span class="rk">${t.rank ?? i + 1}</span><span class="rname ${brand.id && t.id === brand.id ? 'is-brand' : ''}">${esc(t.name)}${brand.id && t.id === brand.id ? ' (내 브랜드)' : ''}</span>${gl}</li>`;
+      }).join('')}</ol>`
       : `<p class="cd-empty">이 엔진은 이 질문에서 브랜드를 한 명도 부르지 않았어요.${c.mentions === 0 ? ' 그래서 위 칸이 사각지대입니다.' : ''}</p>`;
     const citeHtml = cites.length
       ? `<div class="cite-chips">${cites.map((x) => `<span class="cite-chip">${esc(x)}</span>`).join('')}</div>`
@@ -524,18 +597,22 @@
     const quoteHtml = c.quote
       ? `<blockquote class="quote"><span class="qsrc">실제 답변 발췌 · ${esc(sf.name)} · ‘${esc(q.text)}’ · 최근 1주 (GenRank.com 측정)</span>${esc(c.quote)}</blockquote>`
       : '';
+    const qUrl = gr.q[qSlug] || ('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(qSlug));
+    const qPage = '/q/' + encodeURIComponent(qSlug);
+    const gain = simGain(qSlug, mId);
+    const on = simHas(qSlug, mId);
     return `
       <div class="cd-head">
         <div>
-          <div class="cd-q">질문 · ${esc(q.text)}</div>
+          <div class="cd-q">질문 · <a href="${qPage}">${esc(q.text)}</a> <a class="gr-ext" href="${esc(qUrl)}" target="_blank" rel="noopener">GenRank.com에서 이 질문 보기 ↗</a></div>
           <h4 class="cd-title">${esc(q.keyword)} <span style="font-weight:600;color:var(--muted);font-size:14px">× ${esc(sf.name)}</span></h4>
           <div class="cd-sub">엔진 가중치 ${Math.round(sf.weight * 100)}% · 4주 측정 ${c.trials}회 중 내 브랜드 언급 ${c.mentions}회 · 질문 검색 관심도 ${q.search_score ?? '-'}</div>
         </div>
-        <div class="cd-mstat"><span class="tag ${c.mentions === 0 ? 'coral' : 'teal'}">${c.mentions === 0 ? '사각지대' : '노출 ' + c.mentions + '/' + c.trials}</span></div>
+        <div class="cd-mstat"><span class="tag ${c.mentions === 0 ? 'coral' : 'teal'}">${c.mentions === 0 ? '사각지대' : '노출 ' + c.mentions + '/' + c.trials}</span><button type="button" class="btn-ghost sim-add" data-q="${esc(qSlug)}" data-m="${esc(mId)}">${on ? '점령 대상에서 빼기' : `점령 대상에 넣기 · 4/4 채우면 +${gain.toFixed(1)}점`}</button></div>
       </div>
       <div class="cd-grid">
         <div class="cd-box"><h5>이 엔진이 이 질문에서 고른 브랜드</h5>${topHtml}</div>
-        <div class="cd-box"><h5>이 답변이 인용한 출처</h5>${citeHtml}</div>
+        <div class="cd-box"><h5>이 답변이 인용한 출처 <a class="gr-mini" href="${esc(gr.sources)}" target="_blank" rel="noopener">GenRank 출처 지수 ↗</a></h5>${citeHtml}</div>
       </div>
       ${quoteHtml}`;
   }
@@ -780,6 +857,10 @@
       paintSelection();
       return;
     }
+    const simBtn = e.target.closest('.sim-add');
+    if (simBtn) { simToggle(simBtn.dataset.q, simBtn.dataset.m); return; }
+    const simRm = e.target.closest('[data-sim-rm]');
+    if (simRm) { simRemove(simRm.dataset.simQ, simRm.dataset.simM); return; }
     const copyBtn = e.target.closest('[data-copy]');
     if (copyBtn) {
       const a = state.diag.actions.find((x) => x.id === copyBtn.dataset.copy);
