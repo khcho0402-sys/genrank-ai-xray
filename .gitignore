@@ -3,7 +3,7 @@ __pycache__/
 tmp/
 *.log
 .env
-.env.*
+.env*
 .venv/
 venv/
 .vercel/

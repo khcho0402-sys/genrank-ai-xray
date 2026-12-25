@@ -32,10 +32,12 @@ GENRANK_API_KEY=grk_... python3 server.py --port 8787     # 키는 선택(데모
 - 키 없이 배포해도 데모 데이터는 그대로 동작한다 (`/api/health`의 `live_key_configured: false`).
 
 ### 무료 호스팅 배포 (Vercel · 현재 라이브)
-Vercel은 `requirements.txt`의 `flask`와 루트의 `server.py`(`app`)를 Flask 프레임워크 프리셋으로 자동 인식해 모든 경로를 하나의 Python 함수로 서빙한다 (`vercel.json`의 `maxDuration` 60초 — 실시간 진단 1회가 GenRank API를 10~19번 호출한다).
+**라이브: https://genrank-ai-xray.vercel.app** (Vercel Hobby · `main` 푸시 시 자동 재배포)
+
+Vercel은 `requirements.txt`의 `flask`와 루트의 `server.py`(`app`)를 Flask 프레임워크 프리셋으로 자동 인식해 모든 경로를 하나의 Python 함수로 서빙한다. `vercel.json`에 `maxDuration` 60초(실시간 진단 1회가 GenRank API를 10~19번 호출)와 `includeFiles: public/**`를 둔다 — `public/`은 Vercel이 정적 폴더로 따로 빼서 함수 번들에서는 빠지므로 함수에 포함시켜야 `send_from_directory`가 500 없이 동작한다.
 
 1. https://vercel.com/new → `khcho0402-sys/genrank-ai-xray` 저장소 Import (Framework Preset: Flask, Root Directory: `./`)
-2. Settings → Environment Variables 에 `GENRANK_API_KEY` 추가 (값은 저장소에 없다)
+2. Settings → Environment Variables 에 `GENRANK_API_KEY` 추가 (값은 저장소에 없다 · Secret 타입)
 3. Deploy → `/api/health` 에서 `live_key_configured: true` 확인
 
 ### 데모로 바로 보기
@@ -145,12 +147,12 @@ work/genrank_xray/
 - 실시간 1회: 헬스장 × 스포애니 → 1위/272 · 41.6/100 · 26/48칸 (호출 16건) — 콘솔 에러 없음
 - 히트맵 칸 클릭 → 상세 패널, 질문 열 클릭, 아코디언, 체크박스 localStorage 유지, 복사 버튼(클립보드 실제 값 확인), 인쇄 버튼, 데모 없는 카테고리 → 실시간 전환 안내
 - Playwright 스크린샷: 데스크톱(1440×950)·모바일(390×844) — `tools/shoot.py`, `tools/smoke_extra.py` 오류 0
+- GitHub 공개 저장소: https://github.com/khcho0402-sys/genrank-ai-xray (`main`, 시크릿 스캔 0건)
+- Vercel 라이브(https://genrank-ai-xray.vercel.app): 정적 파일 200 · `/api/health` `live_key_configured: true` · 데모 진단 8.0/100·6/36칸 렌더 · 실시간 1회(헬스장 × 스포애니) 41.6/100·26/48칸 · 호출 16건, 약 6초
 
 **아직 안 함 (규희님 확인 전 금지)**
-1. GitHub 공개 저장소 생성/푸시 (`.gitignore`, README의 시크릿 점검은 끝)
-2. 외부 호스팅 배포 (배포 시 필요한 것: `GENRANK_API_KEY` 환경변수, `pip install -r requirements.txt`, `server.py`를 gunicorn 등 WSGI로)
-3. GenRank 최종 제출 (참가번호 0706 · 배포 주소·GitHub 커밋 주소·공개 영상 주소·작품 설명 4항목)
-4. 영상 렌더링·업로드 (대본만 작성, 크레딧 소모 없음)
+1. GenRank 최종 제출 (참가번호 0706 · 배포 주소·GitHub 커밋 주소·공개 영상 주소·작품 설명 4항목)
+2. 영상 렌더링·업로드 (대본만 작성, 크레딧 소모 없음)
 
 ---
 
