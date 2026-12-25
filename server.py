@@ -172,7 +172,7 @@ def _safe_unquote(s: str) -> str:
 def index():
     item = _demo_item()
     if not item:
-        return send_from_directory(PUBLIC, "index.html")
+        return send_from_directory(PUBLIC, "_fallback.html")
     cat_key = item["category_key"]
     snap = _demo_snapshots[cat_key]
     presets = item.get("presets") or []
