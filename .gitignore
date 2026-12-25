@@ -6,5 +6,6 @@ tmp/
 .env.*
 .venv/
 venv/
+.vercel/
 .pytest_cache/
 .DS_Store
