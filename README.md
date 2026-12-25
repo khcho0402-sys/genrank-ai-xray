@@ -31,6 +31,13 @@ GENRANK_API_KEY=grk_... python3 server.py --port 8787     # 키는 선택(데모
 - 무료 플랜은 15분 이상 요청이 없으면 잠들고, 다음 첫 요청 때 깨어나는 데 30~60초 걸린다.
 - 키 없이 배포해도 데모 데이터는 그대로 동작한다 (`/api/health`의 `live_key_configured: false`).
 
+### 무료 호스팅 배포 (Vercel · 현재 라이브)
+Vercel은 `requirements.txt`의 `flask`와 루트의 `server.py`(`app`)를 Flask 프레임워크 프리셋으로 자동 인식해 모든 경로를 하나의 Python 함수로 서빙한다 (`vercel.json`의 `maxDuration` 60초 — 실시간 진단 1회가 GenRank API를 10~19번 호출한다).
+
+1. https://vercel.com/new → `khcho0402-sys/genrank-ai-xray` 저장소 Import (Framework Preset: Flask, Root Directory: `./`)
+2. Settings → Environment Variables 에 `GENRANK_API_KEY` 추가 (값은 저장소에 없다)
+3. Deploy → `/api/health` 에서 `live_key_configured: true` 확인
+
 ### 데모로 바로 보기
 랜딩의 프리셋 3개:
 1. **빙그레 더:단백 (4위 · 갭 진단 예시)** ← 영상·심사 시연용 메인
