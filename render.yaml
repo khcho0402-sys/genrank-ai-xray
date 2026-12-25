@@ -1,0 +1,19 @@
+# Render Blueprint — AI 사각지대 X-Ray (GenRank 2027 공모전)
+# Render 대시보드 → New → Blueprint → 이 저장소 선택 → Apply.
+# GENRANK_API_KEY 는 sync:false 라서 Blueprint 적용 화면에서 직접 입력한다(저장소에 값이 없다).
+services:
+  - type: web
+    name: genrank-ai-xray
+    runtime: python
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn server:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: GENRANK_API_KEY
+        sync: false

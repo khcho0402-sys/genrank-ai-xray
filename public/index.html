@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 사각지대 X-Ray — 순위표 밖 AI 답변 노출 진단</title>
+  <meta name="description" content="GenRank.com 데이터로 6개 AI 엔진 × 실제 질문에서 내 브랜드가 빠진 자리를 찾고, 오늘 바로 고칠 체크리스트와 복붙 초안을 만듭니다.">
+  <link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/public/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="logo" href="/" aria-label="AI 사각지대 X-Ray 홈">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="24" height="24" rx="7" fill="#0B3D74"/>
+        <path d="M7 6.5l12 13M19 6.5l-12 13" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="13" cy="13" r="3.1" fill="#0B3D74" stroke="#F3F0E9" stroke-width="1.8"/>
+      </svg>
+      <span class="logo-name">AI 사각지대 X-Ray</span>
+      <span class="logo-sub">by 루덴</span>
+    </a>
+    <div class="topbar-right">
+      <div class="mode-switch" role="tablist" aria-label="데이터 모드">
+        <button id="mode-demo" class="mode-btn is-active" role="tab" aria-selected="true" type="button">데모 데이터</button>
+        <button id="mode-live" class="mode-btn" role="tab" aria-selected="false" type="button">실시간 API</button>
+      </div>
+      <a class="top-link" href="#methodology">데이터 출처</a>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" id="hero">
+    <div class="hero-copy">
+      <div class="eyebrow"><span class="dot"></span> GenRank.com API v2 · AI 답변 노출 진단</div>
+      <h1>순위표엔 있어도,<br>AI 답변엔 없는 브랜드.</h1>
+      <p class="lede">업종과 브랜드만 넣으면 <b>6개 AI 엔진 × 실제 질문</b>에서 내 이름이 어디서 빠지는지 한눈에 보여주고, 오늘 바로 고칠 실행 카드와 <b>복붙 초안</b>까지 만들어 드립니다.</p>
+      <div class="hero-steps">
+        <div class="hero-step"><b>01</b> 업종·브랜드 입력</div>
+        <div class="hero-step"><b>02</b> 36칸 사각지대 히트맵</div>
+        <div class="hero-step"><b>03</b> 오늘의 처방 + 복붙 초안</div>
+      </div>
+    </div>
+
+    <div class="hero-panel card">
+      <form id="diag-form" class="diag-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="cat-input">업종 · 카테고리</label>
+          <input id="cat-input" list="cat-list" placeholder="예: 스포츠 영양 보충제" required>
+          <datalist id="cat-list"></datalist>
+          <p class="hint" id="cat-hint">GenRank 한국어 인덱스 · 카테고리 622개 중 선택</p>
+        </div>
+        <div class="field">
+          <label for="brand-input">내 브랜드 (또는 경쟁사)</label>
+          <input id="brand-input" list="brand-list" placeholder="예: 빙그레 더단백" required>
+          <datalist id="brand-list"></datalist>
+          <p class="hint" id="brand-hint">인덱스에 없는 브랜드도 진단됩니다 · 0회 언급 = 전부 사각지대</p>
+        </div>
+        <button type="submit" class="btn-primary" id="submit-btn">
+          <span id="submit-label">사각지대 진단하기</span>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+      <div class="presets">
+        <span class="presets-label">바로 해보기</span>
+        <div class="preset-chips" id="preset-chips"></div>
+      </div>
+    </div>
+
+    <div class="data-strip" id="data-strip"></div>
+  </section>
+
+  <section id="report" class="report" hidden aria-live="polite"></section>
+
+  <section id="methodology" class="method card">
+    <h3>이 진단서는 어떻게 만들어지나</h3>
+    <div class="method-grid">
+      <div class="mbox">
+        <h5>01 · 데이터</h5>
+        <p>GenRank.com 공개 API v2의 한국어 인덱스(측정주 기준 주간)를 그대로 읽습니다. 카테고리 순위, 질문별·엔진별 언급 수(<b>4주 셀</b>), AI 답변이 인용한 출처, 함께 언급된 브랜드, 최근 1주 실제 답변 발췌를 사용합니다.</p>
+      </div>
+      <div class="mbox">
+        <h5>02 · 점수</h5>
+        <p>AI 가시성 점수는 엔진 가중치로 가중한 노출률입니다. 질문별·엔진별 언급 수를 그 엔진의 측정 횟수로 나눠 가중 평균합니다.</p>
+        <div class="formula">Σ(언급 × 엔진 가중치) / Σ(측정 × 엔진 가중치) × 100</div>
+      </div>
+      <div class="mbox">
+        <h5>03 · 해석</h5>
+        <p>사각지대 히트맵·갭 분석·처방 문구는 이 점수와 원본 데이터에서 규칙 기반으로 계산한 <b>해석</b>입니다. 대괄호 <b>[ ]</b>가 있는 초안은 실제 제품 수치로 채워서 쓰도록 만든 틀입니다.</p>
+      </div>
+    </div>
+    <div class="method-foot">
+      <b>출처: GenRank.com</b> · 데이터 이용은 GenRank.com 약관 제3조에 따라 출처를 표기합니다. 이 화면은 GenRank.com 데이터를 가공한 진단 리포트이며, GenRank.com의 공식 입장이나 보증이 아닙니다. 순위·점수·언급 수는 GenRank.com의 원래 값을 바꾸지 않고 그대로 보여줍니다.
+      <span id="method-week"></span>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <span>AI 사각지대 X-Ray · GenRank 2027 공모전 개발 트랙 출품작</span>
+  <span>Source: GenRank.com</span>
+</footer>
+
+<div class="loading" id="loading" hidden>
+  <div class="load-card">
+    <div class="spinner" aria-hidden="true"></div>
+    <div><b id="load-title">진단하는 중…</b><span id="load-sub">GenRank 데이터를 읽고 있어요</span></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/public/app.js"></script>
+</body>
+</html>
