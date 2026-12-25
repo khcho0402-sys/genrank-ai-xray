@@ -12,6 +12,18 @@
 
 ---
 
+## 요약 — 심사 기준 한 장
+
+- **첫 화면(above the fold)에 진단 수치**: 홈 첫 HTML에 `AI 가시성 8.0/100 · 4위/324개 · 6/36칸 · GPT-6 Luna 0/24회 · 사각지대 질문 4/6` + 36칸 미니 히트맵 + 진단 한 줄이 서버 렌더링(SSR)으로 들어 있다(`render.py: hero_proof`, `report_html`). JS 없이 첫 HTML만으로 보인다.
+- **주소**: `/` · `/b/<카테고리>/<브랜드>`(진단서, 예: `/b/products-health-sports-nutrition/빙그레-더단백-드링크`) · `/c/<카테고리>` · `/q/<질문>` · `/sitemap.xml`(39 URL) · `/robots.txt` · `/api/plan/<카테고리>/<브랜드>.ics` · `/api/diagnose`. 페이지마다 `<title>`·`meta description`·`canonical`·`og:image`(1200×630, `public/og/*.png`)·`twitter:card`·JSON-LD를 따로 단다(`render.py: page_shell`).
+- **GenRank.com 원본 링크**: 히트맵 질문 열 → `/ko-kr/q/<질문>`, 칸 상세의 고른 브랜드 → `/ko-kr/e/<브랜드>`, 질문 커버리지·키워드·함께 불린 브랜드, 실제 답변 발췌의 브랜드 이름, 카테고리 지수 → `/ko-kr/c/<카테고리>`, 인용 출처 → `/ko-kr/sources`, 방법론 → `/methodology`. 홈 기준 431개(`render.py: gr_cat/gr_q/gr_e/ext`).
+- **쓴 GenRank.com API v2 경로**: `GET /categories?language=ko` · `GET /categories/{key}` · `GET /categories/{key}/rankings` · `GET /categories/{key}/matrix` · `GET /categories/{key}/questions` · `GET /questions/results?slugs=…` · `GET /categories/{key}/citations` · `GET /categories/{key}/graph` · `GET /entities/search` · `GET /entities/{id}/overview` · `GET /models` · `GET /runs` (구현: `live_genrank.py: build_live_snapshot`, `tools/weekly_refresh.py`).
+- **주간 자동 갱신**: `.github/workflows/weekly-refresh.yml`(매주 월요일 06:00 KST = 일요일 21:00 UTC) → `tools/weekly_refresh.py`가 `api_get('/runs', {'weeks': '2'})`로 최신 완료 측정주를 확인 → 저장된 `week_start`보다 새로우면 `live_genrank.build_live_snapshot()`으로 카테고리 스냅샷을 다시 받아 `data/demo/snapshot_….json`·`data/demo/snapshots_index.json`·`data/weekly/status.json`을 커밋 → Vercel 재배포로 화면 숫자·측정주가 바뀐다.
+- **오류·빈 결과·느린 응답 처리**: 프론트 `SLOW_RESPONSE`(45초 `AbortController` 타임아웃 → “응답이 45초를 넘어 요청을 끊었어요” + 다시 시도 버튼) · `EMPTY_RESULT`(측정 0건 → 히트맵 대신 안내) · 서버 `DEMO_SNAPSHOT_MISSING`(→ 실시간 전환 버튼) · `LIVE_KEY_MISSING` · `RATE_LIMITED`/`QUOTA_EXCEEDED`(Retry-After) · `NO_ACTIVE_QUESTIONS` · `UPSTREAM_TIMEOUT`(40초) · `UPSTREAM_UNREACHABLE` (`public/app.js: doDiagnose/renderError`, `live_genrank.py: api_get`).
+- **화면 스크린샷(실제 앱)**: `docs/screenshots/desktop-01-home-hero.png` … `desktop-10-question.png`(1440×950), `mobile-01-home-hero.png` … `mobile-05-calendar.png`(390×844).
+
+---
+
 ## v2 업그레이드 — 무엇이 달라졌나
 
 | 바뀐 것 | 내용 | 어디서 보나 |

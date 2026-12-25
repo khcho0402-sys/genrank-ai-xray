@@ -81,7 +81,13 @@ def api_get(path: str, params: dict | None = None, quota: Quota | None = None):
         except Exception:  # noqa: BLE001
             pass
         raise GenRankError(e.code, code, msg, retry)
+    except TimeoutError as e:
+        raise GenRankError(504, "UPSTREAM_TIMEOUT",
+                           "GenRank API 응답이 40초를 넘어 요청을 끊었습니다. 잠시 뒤 다시 시도해 주세요.")
     except Exception as e:  # noqa: BLE001
+        if "timed out" in str(e).lower() or "timeout" in str(e).lower():
+            raise GenRankError(504, "UPSTREAM_TIMEOUT",
+                               "GenRank API 응답이 40초를 넘어 요청을 끊었습니다. 잠시 뒤 다시 시도해 주세요.")
         raise GenRankError(502, "UPSTREAM_UNREACHABLE", f"GenRank API에 연결하지 못했습니다: {e}")
 
 

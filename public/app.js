@@ -257,10 +257,23 @@
   async function doDiagnose(q) {
     showLoading(true, q.mode === 'live');
     $('#submit-btn').disabled = true;
+    // 느린 응답: 45초를 넘기면 요청을 끊고 화면에 '느린 응답' 문구를 띄운다
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const slowTimer = setTimeout(() => { if (ctl) ctl.abort(); }, 45000);
     try {
       const res = await fetchJSON('/api/diagnose', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q), signal: ctl ? ctl.signal : undefined,
       });
+      clearTimeout(slowTimer);
+      // 빈 결과: 측정 응답이 0건이면 히트맵 대신 안내 문구
+      const diag = res.diagnosis || {};
+      const cells = (diag.heatmap && diag.heatmap.cells) || [];
+      if (!cells.length || !(diag.summary && Number(diag.summary.trials) > 0)) {
+        showLoading(false);
+        $('#submit-btn').disabled = false;
+        renderError({ code: 'EMPTY_RESULT', message: '이 조건에서는 측정 응답이 0건이라 히트맵을 만들 수 없어요. 다른 질문·카테고리·브랜드로 다시 시도해 주세요.' }, q);
+        return;
+      }
       state.diag = res.diagnosis;
       state.liveMeta = res.live_meta || null;
       state.query = q;
@@ -274,8 +287,12 @@
       $('#submit-btn').disabled = false;
       setTimeout(() => rep.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
     } catch (err) {
+      clearTimeout(slowTimer);
       showLoading(false);
       $('#submit-btn').disabled = false;
+      if (err && (err.name === 'AbortError' || (err.message || '').indexOf('aborted') >= 0)) {
+        err = { code: 'SLOW_RESPONSE', message: '응답이 45초를 넘어 요청을 끊었어요. 서버나 GenRank API가 지연된 상태입니다 — 잠시 뒤 다시 시도해 주세요.' };
+      }
       renderError(err, q);
     }
   }
@@ -305,6 +322,9 @@
     let extra = '';
     if (code === 'LIVE_KEY_MISSING') extra = '<button type="button" class="btn-ghost" id="btn-back-demo">데모 모드로 돌아가기</button>';
     if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED') extra = `<p style="margin-top:8px">남은 한도: ${esc(JSON.stringify(err))}</p>`;
+    if (['SLOW_RESPONSE', 'UPSTREAM_TIMEOUT', 'UPSTREAM_ERROR', 'UPSTREAM_UNREACHABLE', 'RATE_LIMITED', 'EMPTY_RESULT'].indexOf(code) >= 0) {
+      extra += '<button type="button" class="btn-ghost" id="btn-retry">다시 시도</button>';
+    }
     rep.hidden = false;
     rep.innerHTML = `<div class="error-panel">
       <h4>진단하지 못했어요 <span class="tag gray">${esc(code)}</span></h4>
@@ -313,6 +333,8 @@
     </div>`;
     const bd = $('#btn-back-demo');
     if (bd) bd.addEventListener('click', () => { applyMode('demo'); onSubmit(new Event('submit')); });
+    const rt = $('#btn-retry');
+    if (rt && q) rt.addEventListener('click', () => { doDiagnose(q); });
     rep.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
